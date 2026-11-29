@@ -41,7 +41,7 @@ class ItalianRecipeRecommender:
         )
         self.item_matrix_ = self.vectorizer_.fit_transform(self.recipes_)
 
-        # Build sparse matrices for coverage (matching notebook)
+        # Build sparse matrices for coverage 
         vocab = sorted({item for items in self.recipes_ for item in items})
         self.ingredient_index_ = {item: i for i, item in enumerate(vocab)}
         keys = sorted({key for item in vocab for key in ingredient_keys(item)})
@@ -91,7 +91,7 @@ class ItalianRecipeRecommender:
         return [(int(i), float(scores[i]), float(coverage[i])) for i in top]
 
 
-# M0: Exact ingredient overlap (binary)
+# M0: Exact ingredient overlap 
 def overlap_top_k(queries: list[list[str]], k: int = 10) -> np.ndarray:
     load_data()
     binarizer = MultiLabelBinarizer(classes=cfg.vocab)
@@ -105,7 +105,7 @@ def overlap_top_k(queries: list[list[str]], k: int = 10) -> np.ndarray:
     return np.argsort(-(shared - 1e-3 * recipe_binary.sum(axis=1)), axis=1)[:, :k]
 
 
-# M1: Jaccard similarity (binary)
+# M1: Jaccard similarity 
 knn_jaccard = None
 
 def knn_jaccard_top_k(queries: list[list[str]], k: int = 10) -> np.ndarray:
@@ -122,15 +122,11 @@ def knn_jaccard_top_k(queries: list[list[str]], k: int = 10) -> np.ndarray:
     return knn_jaccard.kneighbors(binary_queries(queries), n_neighbors=k, return_distance=False)
 
 
-# Default optimized M2/M3 model (parameters from notebook grid search)
+# Default optimized M2/M3 model 
 def get_m3_best() -> ItalianRecipeRecommender:
-    # Best params from notebook grid search (Cell 20-22):
-    # mode="both", use_idf=False, drop_staples=False, alpha=1.0
-    load_data()  # Ensure data is loaded
+    load_data()  
     model = ItalianRecipeRecommender(mode="both", use_idf=False, drop_staples=False, alpha=1.0)
     model.fit(cfg.recipe_ingredients)
     return model
 
-
-# Convenience: load data on import
 load_data()

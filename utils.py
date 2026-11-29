@@ -143,11 +143,11 @@ def candidate_features(queries: list[list[str]], targets: np.ndarray, n_candidat
         # M3 scores
         m3_score_chunks.append(m3_best.score(batch_queries))
         
-        # Cosine similarities (both)
+        # Cosine similarities 
         query_vecs = m3_best.vectorizer_.transform(batch_queries)
         cos_both_chunks.append((query_vecs @ m3_best.item_matrix_.T).toarray())
         
-        # Cosine similarities (ingredient-only / M2)
+        # Cosine similarities 
         cos_ingredient_chunks.append(m2_default.score(batch_queries))
         
         # Exact overlap

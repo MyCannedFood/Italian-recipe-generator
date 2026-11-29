@@ -10,8 +10,8 @@ import sys
 
 import config as cfg
 from config import load_data, dataset_sha256
-from recommender import ItalianRecipeRecommender  # noqa: F401  needed for unpickling notebook bundle
-from models import GroupTimeImputer  # noqa: F401  needed for unpickling notebook bundle (M4 pipeline step)
+from recommender import ItalianRecipeRecommender  
+from models import GroupTimeImputer  
 
 NB_BUNDLE_PATH = Path(__file__).parent / "output" / "uts_audited" / "model_bundle.joblib"
 OUT_BUNDLE_PATH = Path(__file__).parent / "model_bundle.joblib"
@@ -27,7 +27,6 @@ def load_notebook_bundle() -> dict:
 
     bundle = joblib.load(NB_BUNDLE_PATH)
 
-    # Verify required keys from notebook
     required_keys = ["m3", "m4", "threshold", "model_name", "features", "vocab", "recipes", "dataset_sha256"]
     missing = [k for k in required_keys if k not in bundle]
     if missing:
@@ -43,18 +42,17 @@ def load_notebook_bundle() -> dict:
 
 
 def build_streamlit_bundle(nb_bundle: dict) -> dict:
-    """Build the bundle format expected by app.py."""
-    load_data()  # Build vocab, matrices, IDF, etc.
+    """Build the bundle."""
+    load_data()  
 
     return {
-        # Models from notebook
         "m3": nb_bundle["m3"],
         "m4": nb_bundle["m4"],
         "threshold": nb_bundle["threshold"],
         "model_name": nb_bundle["model_name"],
         "features": nb_bundle["features"],
 
-        # Data from config (built from parquet)
+        # Data from config 
         "recipes": cfg.recipes,
         "recipe_ingredients": cfg.recipe_ingredients,
         "vocab": cfg.vocab,

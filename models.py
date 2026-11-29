@@ -65,7 +65,7 @@ def make_pipeline(clf, scale: bool = False) -> Pipeline:
     ])
 
 
-# Default M4 models (matching notebook ML_MODELS)
+# Default M4 models 
 def get_default_models() -> dict:
     return {
         "Logistic Regression": make_pipeline(
@@ -174,7 +174,7 @@ class XGBQueryRanker(BaseEstimator):
         return np.column_stack([1 - p, p])
 
 
-# Tuned model parameters (from notebook Optuna results)
+# Tuned model parameters 
 TUNED_PARAMS = {
     "Logistic Regression": {
         "C": 0.029, "penalty": "elasticnet", "l1_ratio": 0.58, "solver": "saga",

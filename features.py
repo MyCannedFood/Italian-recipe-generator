@@ -21,7 +21,7 @@ recipe_key_sets = [set().union(*keys) for keys in recipe_item_keys]
 recipe_idf = [np.array([idf[item] for item in items]) for items in recipe_ingredients]
 recipe_tabular = recipes[["dish_group", "difficulty", "n_steps", "est_prep_time_min", "est_cook_time_min"]].reset_index(drop=True)
 
-# M3 model (cached)
+# M3 model 
 _m3_model: ItalianRecipeRecommender = None
 
 

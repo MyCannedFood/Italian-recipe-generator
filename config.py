@@ -17,7 +17,7 @@ GENERIC_WORDS = {
 
 STAPLES = {"salt", "black pepper", "water", "cooking spray"}
 
-# --- clean_ingredients_v2 constants (from notebook Cell 6) ---
+# Clean_ingredients_v2 
 FRACTIONS = "¼½¾⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
 UNITS = (
     "cups?|tablespoons?|tbsps?|teaspoons?|tsps?|ounces?|oz|pounds?|lbs?|"
@@ -34,7 +34,7 @@ PREPARATION = (
     "fresh|large|small|medium|canned|whole|ripe|hulled|extra lean|lean|bite sized|"
     "to taste|at room temperature|room temperature|for dredging|cut into"
 )
-# "ground" dibuang untuk bumbu, tapi dipertahankan untuk daging (ground beef ≠ beef)
+# "ground" dibuang untuk bumbu, tapi dipertahankan untuk daging
 GROUND_NOT_MEAT = r"\bground\b(?!\s+(?:beef|pork|turkey|chicken|lamb|veal|sausage))"
 PASTA_NAMES = {
     "spaghetti", "penne", "rigatoni", "fettuccine", "fettuccini", "linguine",
@@ -51,7 +51,7 @@ ALIASES = {
     "unsalted butter": "butter", "salted butter": "butter",
     "dried basil leaf": "dried basil", "scallion": "green onion", "spring onion": "green onion",
 }
-# Salah ketik yang ditemukan di data mentah (huruf pertama hilang saat scraping)
+# Salah ketik yang ditemukan di data mentah
 DATA_TYPOS = {"armesan": "parmesan", "oma": "roma", "enoa": "genoa"}
 NO_SINGULAR = {"asparagus", "couscous", "molasses", "hummus", "swiss", "gnocchi", "lees"}
 
@@ -115,9 +115,7 @@ def to_features(ingredients: list[str], mode: str, drop_staples: bool) -> list[s
 
 
 def load_data() -> None:
-    """Load recipes and build all shared data structures. Call once at startup.
-    
-    Requires recipes_italian_filtered.parquet (saved by notebook Cell 19).
+    """Load recipes and build all shared data structures. Call once at startup. 
     Run the notebook first to generate this file.
     """
     global recipes, recipe_ingredients, vocab, vocab_set, ingredient_index, key_index
@@ -147,7 +145,7 @@ def load_data() -> None:
     keys = sorted({key for item in vocab for key in ingredient_keys(item)})
     key_index = {key: i for i, key in enumerate(keys)}
 
-    # ingredient -> keys matrix (for fast coverage computation)
+    # ingredient -> keys matrix 
     rows, cols = [], []
     for item, i in ingredient_index.items():
         for key in ingredient_keys(item):
@@ -172,8 +170,7 @@ def load_data() -> None:
     n_recipes = len(recipe_ingredients)
     idf = {item: np.log(n_recipes / count) for item, count in ingredient_frequency.items()}
 
-    # --- Derived columns (matching notebook preprocessing) ---
-    # dish_group from subcategory/category (fallback only; normally present in parquet)
+    # dish_group from subcategory
     if "dish_group" not in recipes.columns:
         # All recipes are Italian-filtered, so use subcategory as dish_group
         recipes["dish_group"] = recipes["subcategory"].fillna("Italian").astype(str).str.strip()
@@ -212,26 +209,26 @@ def singularize(name: str) -> str:
 
 
 def normalize_ingredient_v2(value: str) -> str:
-    name = re.sub(r"[\w'’]+\s*[®™]", " ", str(value))                  # merek dagang: Hellmann's®
+    name = re.sub(r"[\w'’]+\s*[®™]", " ", str(value))                  
     name = unicodedata.normalize("NFKD", name)
-    name = name.encode("ascii", "ignore").decode().lower()          # jalapeño -> jalapeno
-    name = re.sub(r"\([^)]*\)", " ", name)                           # (8 ounce)
-    name = re.split(r",|\s-\s|\bwith\b", name)[0]                      # buang catatan setelah koma / ' - ' / with
-    name = re.split(r"\b(?:such as|plus more|for)\b", name)[0]          # for garnish/serving/frying
+    name = name.encode("ascii", "ignore").decode().lower()          
+    name = re.sub(r"\([^)]*\)", " ", name)                           
+    name = re.split(r",|\s-\s|\bwith\b", name)[0]                      
+    name = re.split(r"\b(?:such as|plus more|for)\b", name)[0]          
     name = re.sub(rf"[{FRACTIONS}]", " ", name)
-    name = re.sub(r"\d+(?:[./]\d+)?\s*(?:to|or|-)\s*(?=\d)", " ", name)   # rentang: 1 to 2, 1 or 2, 2-3
-    name = re.sub(r"\d+(?:[./-]\d+)?(?:\s*-\s*inch(?:es)?)?", " ", name)  # 1, 1/2, 1.5, 1-inch
-    name = re.sub(r"\bcloves?\s+(?:of\s+)?(?=garlic\b)", " ", name)  # cloves garlic -> garlic
-    name = re.sub(r"\b(garlic)\s+cloves?\b", r"\1", name)            # garlic cloves -> garlic
+    name = re.sub(r"\d+(?:[./]\d+)?\s*(?:to|or|-)\s*(?=\d)", " ", name)   
+    name = re.sub(r"\d+(?:[./-]\d+)?(?:\s*-\s*inch(?:es)?)?", " ", name)  
+    name = re.sub(r"\bcloves?\s+(?:of\s+)?(?=garlic\b)", " ", name)  
+    name = re.sub(r"\b(garlic)\s+cloves?\b", r"\1", name)            
     name = re.sub(rf"\b(?:{UNITS})\b\.?", " ", name)
     name = name.replace("-", " ")
     name = re.sub(r"\b(?:warm|hot|cold|lukewarm|boiling|ice)\s+(?=water\b)", " ", name)
     name = re.sub(GROUND_NOT_MEAT, " ", name)
     name = re.sub(rf"\b(?:{PREPARATION})\b", " ", name)
-    name = re.sub(r"[^a-z\s]", " ", name)                            # tanda baca & hyphen -> spasi
-    name = next((part for part in re.split(r"\bor\b", name) if part.strip()), "")  # butter or margarine -> butter
+    name = re.sub(r"[^a-z\s]", " ", name)                            
+    name = next((part for part in re.split(r"\bor\b", name) if part.strip()), "")  
     name = re.sub(r"^(?:\s*(?:of|and|a|an)\b)+|\b(?:of|and)\s*$", " ", name)
-    name = re.sub(r"\b(?!bay\b)(\w+)\s+lea(?:f|ves)$", r"\1", name)  # basil leaves -> basil
+    name = re.sub(r"\b(?!bay\b)(\w+)\s+lea(?:f|ves)$", r"\1", name)  
     name = re.sub(r"\b(?:%s)\b" % "|".join(DATA_TYPOS), lambda m: DATA_TYPOS[m.group()], name)
     name = re.sub(r"\s+", " ", name).strip()
     if not name:
