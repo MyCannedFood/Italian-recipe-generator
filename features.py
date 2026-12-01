@@ -32,14 +32,49 @@ def get_m3_model() -> ItalianRecipeRecommender:
     return _m3_model
 
 
-def compute_m4_features(pantry: list[str]) -> pd.DataFrame:
+_m2_model: ItalianRecipeRecommender = None
+_binarizer = None
+_recipe_binary = None
+
+
+def _get_m2_model() -> ItalianRecipeRecommender:
+    """M2 (ingredient-only cosine) dibuat sekali saja, bukan di setiap request."""
+    global _m2_model
+    if _m2_model is None:
+        _m2_model = ItalianRecipeRecommender(mode="ingredient", use_idf=True, drop_staples=False, alpha=1.0)
+        _m2_model.fit(recipe_ingredients)
+    return _m2_model
+
+
+def _get_binary_recipes():
+    global _binarizer, _recipe_binary
+    if _binarizer is None:
+        from sklearn.preprocessing import MultiLabelBinarizer
+        _binarizer = MultiLabelBinarizer(classes=vocab)
+        _recipe_binary = _binarizer.fit_transform(recipe_ingredients).astype(bool)
+    return _binarizer, _recipe_binary
+
+
+def _masked_scores(m3, query, allowed):
+    """Skor M3; resep yang tidak lolos filter (allowed=False) diberi -inf."""
+    scores = m3.score([query])[0]
+    if allowed is not None:
+        scores = np.where(np.asarray(allowed, dtype=bool), scores, -np.inf)
+    return scores
+
+
+def compute_m4_features(pantry: list[str], allowed=None) -> pd.DataFrame:
+    """Fitur M4 untuk top-N kandidat M3. `allowed` (bool array per resep) = filter sebelum kandidat dipilih."""
     load_data()
     query = clean_ingredients_v2(pantry)
     m3 = get_m3_model()
 
     # Get M3 scores and top-N candidates
-    m3_scores = m3.score([query])[0]
+    m3_scores = _masked_scores(m3, query, allowed)
     candidates = np.argsort(-m3_scores)[:N_CANDIDATES]
+    candidates = candidates[np.isfinite(m3_scores[candidates])]
+    if len(candidates) == 0:
+        return pd.DataFrame()
 
     # Query keys for coverage computation
     query_keys = {k for item in query for k in ingredient_keys(item)}
@@ -50,16 +85,11 @@ def compute_m4_features(pantry: list[str]) -> pd.DataFrame:
     cos_both = (m3.vectorizer_.transform([query]) @ m3.item_matrix_.T).toarray()[0]
     
     # M2 (ingredient-only) cosine
-    from recommender import ItalianRecipeRecommender
-    m2 = ItalianRecipeRecommender(mode="ingredient", use_idf=True, drop_staples=False, alpha=1.0)
-    m2.fit(recipe_ingredients)
-    cos_ingredient = m2.score([query])[0]
+    cos_ingredient = _get_m2_model().score([query])[0]
 
     # Exact overlap (binary)
-    from sklearn.preprocessing import MultiLabelBinarizer
-    binarizer = MultiLabelBinarizer(classes=vocab)
-    recipe_binary = binarizer.fit_transform(recipe_ingredients).astype(bool)
-    query_binary = binarizer.transform([query]).astype(bool)
+    binarizer, recipe_binary = _get_binary_recipes()
+    query_binary = binarizer.transform([[x for x in query if x in vocab_set]]).astype(bool)
     exact_overlap = (query_binary @ recipe_binary.T)[0]
 
     top_score = m3_scores[candidates[0]]
@@ -110,45 +140,47 @@ def compute_m4_features(pantry: list[str]) -> pd.DataFrame:
     return frame
 
 
-def recommend_from_pantry(pantry: list[str], k: int = 5, use_m4: bool = True, model=None, threshold: float = None) -> pd.DataFrame:
+def recommend_from_pantry(pantry: list[str], k: int = 5, use_m4: bool = True, model=None,
+                          threshold: float = None, allowed=None) -> pd.DataFrame:
+    """Rekomendasi top-k. `allowed` = bool array per resep (filter jenis hidangan/waktu/kesulitan)."""
     load_data()
     query = clean_ingredients_v2(pantry)
     m3 = get_m3_model()
-
-    # Get M3 top candidates (more than k for M4 re-ranking)
-    m3_candidates = m3.recommend(query, k=max(k * 3, N_CANDIDATES))
-    candidate_indices = [idx for idx, _, _ in m3_candidates]
+    columns = ["idx", "m3_rank", "Resep", "Skor", "Bahan dimiliki", "Perlu dibeli"]
 
     if use_m4 and model is not None:
-        # Compute M4 features for candidates
-        feat_df = compute_m4_features(pantry)
-        feat_df = feat_df[feat_df["recipe"].isin(candidate_indices)].copy()
-        
-        # Predict probabilities
-        proba = model.predict_proba(feat_df[ML_FEATURES])[:, 1]
-        feat_df["m4_proba"] = proba
-        
-        # Rank by M4 probability
-        feat_df["m4_rank"] = feat_df["m4_proba"].rank(ascending=False, method="first").astype(int)
+        feat_df = compute_m4_features(pantry, allowed=allowed)
+        feat_df = feat_df[feat_df["m3_score"] > 0].copy() if len(feat_df) else feat_df
+        if feat_df.empty:
+            return pd.DataFrame(columns=columns)
+
+        feat_df["m4_proba"] = model.predict_proba(feat_df[ML_FEATURES])[:, 1]
         feat_df = feat_df.sort_values("m4_proba", ascending=False).head(k)
-        
         score_col = "m4_proba"
     else:
-        # M3 only
-        feat_df = pd.DataFrame(m3_candidates[:k], columns=["recipe", "score", "coverage"])
+        scores = _masked_scores(m3, query, allowed)
+        top = [i for i in np.argsort(-scores)[:k] if np.isfinite(scores[i]) and scores[i] > 0]
+        if not top:
+            return pd.DataFrame(columns=columns)
+        coverage = m3.coverage([query])[0]
+        feat_df = pd.DataFrame({
+            "recipe": top, "score": [float(scores[i]) for i in top], "coverage": [float(coverage[i]) for i in top],
+            "m3_rank": range(1, len(top) + 1),
+        })
         score_col = "score"
 
-    # Build output
+    have = {key for item in query for key in ingredient_keys(item)}
     results = []
     for _, row in feat_df.iterrows():
         idx = int(row["recipe"])
-        have = {k for item in query for k in ingredient_keys(item)}
         missing = [item for item in recipe_ingredients[idx] if not (ingredient_keys(item) & have)]
         results.append({
+            "idx": idx,
+            "m3_rank": int(row["m3_rank"]),
             "Resep": recipes.loc[idx, "recipe_title"],
             "Skor": round(float(row[score_col]), 3),
             "Bahan dimiliki": f"{row['coverage']:.0%}",
-            "Perlu dibeli": ", ".join(missing[:6]),
+            "Perlu dibeli": ", ".join(missing),
         })
-    
-    return pd.DataFrame(results)
+
+    return pd.DataFrame(results, columns=columns)
